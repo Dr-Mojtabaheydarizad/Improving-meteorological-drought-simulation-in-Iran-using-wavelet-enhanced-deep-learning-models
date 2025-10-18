@@ -1,0 +1,46 @@
+# Install and load required libraries
+install.packages("boot")
+install.packages("readr")
+library(boot)
+library(readr)
+
+# Load data
+path <- "D:/Education/Iran-moisture-machine2/Theoritical and applied climatology/Data-old/archive(1)"
+setwd(path)
+z <- read_csv("SS1.csv")
+
+# Extract time series
+data <- z$DNNW_SPI_6
+
+# Parameters
+window_size <- 3
+n <- length(data)
+
+# CI output vectors
+ci_upper_95 <- rep(NA, n)
+ci_lower_95 <- rep(NA, n)
+
+# Bootstrapping function
+mean_function <- function(data, indices) mean(data[indices])
+
+# Moving window bootstrapping
+for (i in seq(window_size, n)) {
+  window_data <- data[(i - window_size + 1):i]
+  reps <- boot(data = window_data, statistic = mean_function, R = 1000)
+  ci <- boot.ci(reps, conf = 0.95, type = "perc")
+  
+  if (!is.null(ci$percent)) {
+    ci_lower_95[i] <- ci$percent[4]
+    ci_upper_95[i] <- ci$percent[5]
+  }
+}
+
+# Build results
+ci_data <- data.frame(
+  time = seq(window_size, n),
+  ci_lower_95 = ci_lower_95[window_size:n],
+  ci_upper_95 = ci_upper_95[window_size:n]
+)
+
+# Export
+write.csv(ci_data, file = file.path(path, "SPI-6.csv"), row.names = FALSE)
