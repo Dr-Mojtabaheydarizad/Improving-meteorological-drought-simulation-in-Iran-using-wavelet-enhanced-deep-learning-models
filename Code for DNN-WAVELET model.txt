@@ -1,0 +1,81 @@
+# INSTALL REQUIRED PACKAGES
+install.packages("wavelets")
+install.packages("readr")
+install.packages("caret")
+install.packages("nnet")
+install.packages("tidyverse")
+
+# LOAD LIBRARIES
+
+library(wavelets)
+library(readr)
+library(caret)
+library(nnet)
+library(tidyverse)
+
+
+# SET PATH AND LOAD DATA
+
+path <- "D:/Education/Iran-moisture-machine2/Theoritical and applied climatology/Data-old/archive(1)"
+setwd(path)
+z <- read_csv("IRANTOR.csv")
+z <- na.omit(z)
+
+
+# WAVELET TRANSFORM OF A1–A15
+
+predictor_names <- paste0("A", 1:15)
+x_list <- lapply(predictor_names, function(col) z[[col]])
+
+# Apply 1-level DWT to each predictor
+wt_list <- lapply(x_list, function(x) {
+  dwt(x, n.levels = 1, boundary = "reflection", fast = FALSE)
+})
+
+# Extract wavelet coefficients
+dwt_matrix <- do.call(cbind, lapply(wt_list, function(wt) slot(wt, "W")[[1]]))
+dwt_df <- as.data.frame(dwt_matrix)
+colnames(dwt_df) <- paste0("W", 1:ncol(dwt_df))
+
+
+# TARGET VARIABLES: SPI_1, SPI_3, SPI_6
+
+spi_targets <- c("SPI_1", "SPI_3", "SPI_6")
+simulated_df <- data.frame(matrix(nrow = nrow(z), ncol = 0))  # FIXED
+
+
+# TRAIN DNN FOR EACH SPI TARGET
+
+ctrl <- trainControl(method = "cv", number = 10)
+grid <- expand.grid(size = c(50, 100), decay = c(0.001, 0.01))
+
+for (target_col in spi_targets) {
+  cat("Training model for:", target_col, "\n")
+  
+  target <- z[[target_col]]
+  full_data <- cbind(dwt_df, SPI = target)
+  
+  model <- train(SPI ~ ., data = full_data,
+                 method = "nnet",
+                 trControl = ctrl,
+                 tuneGrid = grid,
+                 linout = TRUE,
+                 trace = FALSE,
+                 MaxNWts = 10000,
+                 maxit = 1000)
+  
+  predictions <- predict(model, newdata = dwt_df)
+  simulated_df[[paste0("DNN_", target_col)]] <- predictions
+  
+  # Evaluate
+  rmse <- sqrt(mean((target - predictions)^2))
+  nse <- 1 - sum((target - predictions)^2) / sum((target - mean(target))^2)
+  
+  cat( target_col, "- RMSE:", round(rmse, 4), " | NSE:", round(nse, 4), "\n\n")
+}
+
+
+# SAVE TO CSV
+
+write_csv(simulated_df, "Wavelet_DNN_SPI.csv")
+cat("All SPI predictions saved to 'Wavelet_DNN_SPI.csv'\n")

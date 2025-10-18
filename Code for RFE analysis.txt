@@ -1,0 +1,28 @@
+# Load required libraries
+library(caret)
+library(tidyverse)
+
+# Set working directory and read in data
+path <- "C:\\Education\\Education\\postdoc-Mahidol-Thiland\\paper-3-Bangkok-P-ma\\Jadid\\Journal of Hydrology\\New folder"
+setwd(path)
+my_data <- read_csv("xl.csv")
+
+# Remove rows with missing values or NaNs
+my_data <- my_data %>% drop_na()
+
+# Specify the target variable and predictors
+target <- "O18"
+predictors <- c("MJO", "PDO", "IOD", "NAO", "QBO", "SOI", "BEST", "Wind speed", "OLR", "Pot-ev", "Vapour pressure", "Temperature", "Precipitation", "Relative humidity")
+
+# Check the dimensions of the data
+cat("Number of rows in predictor data:", nrow(my_data[predictors]), "\n")
+cat("Number of rows in target data:", nrow(my_data[[target]]), "\n")
+
+# Create a training control object to specify the method for resampling
+ctrl <- trainControl(method = "cv", number = 10)
+
+# Run RFE for the target variable
+rfe_results <- rfe(my_data[predictors], my_data[[target]], sizes = c(1:14), rfeControl = rfeControl(functions = rfFuncs, method = "cv", number = 10))
+
+# Print the results
+print(rfe_results)

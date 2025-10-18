@@ -1,0 +1,41 @@
+install.packages("glmnet")
+# Load required libraries
+library(caret)
+library(glmnet)
+library(tidyverse)
+
+# Set working directory and read in data
+path <- "C:\\Education\\Education\\Upcoming papers\\Iran-moisture-machine2\\archive(1)"
+setwd(path)
+my_data <- read_csv("IRANTO.csv")
+
+# Remove rows with missing values or NaNs
+my_data <- my_data %>% drop_na()
+
+# Specify the target variables and predictors
+targets <- c("PP")
+predictors <- setdiff(names(my_data), targets)
+
+# Check the dimensions of the data
+cat("Number of rows in predictor data:", nrow(my_data[predictors]), "\n")
+cat("Number of rows in target data:", nrow(my_data[targets]), "\n")
+
+# Create a training control object to specify the method for resampling
+ctrl <- trainControl(method = "cv", number = 10)
+
+# Fit a LASSO model for each target variable
+lasso_results_list <- lapply(targets, function(target) {
+  lasso_fit <- train(my_data[predictors], my_data[[target]], method = "glmnet", trControl = ctrl, tuneGrid = expand.grid(alpha = 1, lambda = seq(0.001, 0.1, length = 10)))
+  return(lasso_fit)
+})
+
+# Print the results
+lasso_results_list
+
+# Examine the variable importance for each target variable
+varImp_list <- lapply(lasso_results_list, function(lasso_fit) {
+  varImp(lasso_fit)
+})
+
+# Print the variable importance
+varImp_list

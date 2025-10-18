@@ -1,0 +1,105 @@
+# Install necessary packages
+install.packages("DALEX")
+install.packages("randomForest")
+install.packages("ggplot2")
+install.packages("readr")  # For reading CSV files
+
+# Load necessary libraries
+library(DALEX)  # For SHAP analysis
+library(randomForest)  # For Random Forest model
+library(ggplot2)  # For visualization
+library(readr)  # For loading data
+
+# Step 1: Define the path to data file
+path <- "D:\\Education"
+
+# Set the working directory to the path
+setwd(path)
+
+# Load the data from a CSV file named 'X2.csv'
+data <- read_csv("X2.csv")
+
+# View the first few rows of the dataset
+head(data)
+
+# Step 2: Prepare the predictors and target variable
+predictors <- data[, c("A1:A14")]
+target <- data$P 
+
+# Step 3: Train a Random Forest model
+set.seed(123)  # Set seed for reproducibility
+rf_model <- randomForest(x = predictors, y = target)
+
+# Step 4: Create an explainer object for SHAP analysis using DALEX
+explainer_rf <- explain(
+model = rf_model,
+data = predictors,  # Explanatory variables (predictors)
+y = target,  # Response variable (P)
+label = "Random Forest Model"
+)
+
+# Step 5: Perform SHAP analysis for a single observation
+shap_values_single <- predict_parts(
+explainer = explainer_rf,
+new_observation = predictors[1, ],  # First observation in the dataset
+type = "shap",
+B = 10  # Number of random samples for approximation
+)
+
+# Step 6: Print and plot SHAP values for the single observation
+print(shap_values_single)
+jpeg("SHAP_Values_Single_Observation.jpg", width = 8, height = 6, units = "in", res = 300)
+plot(shap_values_single) + 
+ggtitle("SHAP Values for Single Observation") + 
+scale_fill_manual(values = c("red", "blue", "navyblue")) + 
+theme(legend.position = "none")
+dev.off()
+
+# Step 7: Perform SHAP analysis for all observations in the dataset
+shap_values_all <- predict_parts(
+explainer = explainer_rf,
+new_observation = predictors,  # All observations in the dataset (all predictors)
+type = "shap",
+B = 10  # Number of random samples for approximation
+)
+
+# Step 8: Plot SHAP summary for all observations
+jpeg("SHAP_Summary_Plot_All_Observations.jpg", width = 8, height = 6, units = "in", res = 300)
+plot(shap_values_all) + 
+ggtitle("SHAP Summary Plot for All Observations") + 
+scale_fill_manual(values = c("red", "blue", "navyblue")) + 
+theme(legend.position = "none")
+dev.off()
+
+# Step 9: Compute SHAP-based feature importance
+shap_importance <- model_parts(
+explainer = explainer_rf,
+type = "variable_importance"
+)
+
+# Step 10: Plot SHAP feature importance
+jpeg("SHAP_Feature_Importance.jpg", width = 8, height = 6, units = "in", res = 300)
+plot(shap_importance) + 
+ggtitle("SHAP Feature Importance for Random Forest Model") + 
+scale_fill_manual(values = c("red", "blue", "navyblue")) + 
+theme(legend.position = "none")
+dev.off()
+
+# Step 11: Create the dependence plot for parameter "P"
+dependence_plot_P <- model_profile(explainer_rf, variables = "P")
+
+# Extract the data from the dependence plot object
+dependence_data <- dependence_plot_P$agr_profiles  # This is the relevant data frame
+
+# Now create a point plot using ggplot2
+jpeg("Dependence_Plot_P.jpg", width = 8, height = 6, units = "in", res = 300)
+
+# Use the correct column names in aes() mapping
+ggplot(dependence_data, aes(x = `_x_`, y = `_yhat_`)) + 
+  geom_point(size = 2, color = "blue") +  # Use points instead of lines
+  ggtitle("Dependence Plot for PE (Point Format)") +
+  xlab("PE") +  # Label for x-axis
+  ylab("Predicted Response") +  # Label for y-axis
+  theme_minimal()  # Optional theme for a cleaner look
+
+dev.off()

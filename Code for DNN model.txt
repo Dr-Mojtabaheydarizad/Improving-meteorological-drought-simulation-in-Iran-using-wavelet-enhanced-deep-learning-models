@@ -1,0 +1,92 @@
+
+# Load Required Libraries
+
+library(nnet)
+library(caret)
+library(readr)
+library(tidyverse)
+
+
+# Set Working Directory
+
+path <- "D:/Education/Iran-moisture-machine2/Theoritical and applied climatology/Data-old/archive(1)"
+setwd(path)
+
+
+# Load Dataset
+
+df <- read_csv("IRANTOR.csv")
+df <- na.omit(df)
+
+
+# Extract Predictors A1 to A15
+
+predictors <- df[, paste0("A", 1:14)]
+scaled_predictors <- scale(predictors) %>% as.data.frame()
+
+
+# SPI Targets
+
+spi_targets <- c("SPI_1", "SPI_3", "SPI_6")
+
+
+# Set Up Cross-Validation and Tuning Grid
+
+ctrl <- trainControl(method = "cv", number = 10, savePredictions = "final")
+grid <- expand.grid(size = c(50, 100), decay = c(0.001, 0.01))
+
+# Initialize Output DataFrame (with correct row count!)
+
+simulated_spi <- data.frame(matrix(nrow = nrow(df), ncol = 0))
+
+
+# Train DNN Models for SPI_1, SPI_3, SPI_6
+
+for (target_col in spi_targets) {
+  cat(" Training model for:", target_col, "\n")
+  
+  target <- df[[target_col]]
+  
+  # Skip if invalid target
+  if (all(is.na(target))) {
+    cat(" All values in", target_col, "are NA. Skipping.\n")
+    simulated_spi[[paste0("DNN_", target_col)]] <- rep(NA, nrow(df))
+    next
+  }
+  
+  if (sd(target) == 0) {
+    cat(" No variance in", target_col, ". Skipping.\n")
+    simulated_spi[[paste0("DNN_", target_col)]] <- rep(NA, nrow(df))
+    next
+  }
+  
+  train_data <- cbind(scaled_predictors, SPI = target)
+  
+  # Try model training
+  tryCatch({
+    model <- train(SPI ~ ., data = train_data, method = "nnet",
+                   trControl = ctrl,
+                   tuneGrid = grid,
+                   linout = TRUE,
+                   trace = FALSE,
+                   MaxNWts = 1000,
+                   maxit = 500)
+    
+    # Predict SPI values
+    prediction <- predict(model, newdata = scaled_predictors)
+    simulated_spi[[paste0("DNN_", target_col)]] <- prediction
+  }, error = function(e) {
+    cat(" Model training failed for", target_col, ":", e$message, "\n")
+    simulated_spi[[paste0("DNN_", target_col)]] <- rep(NA, nrow(df))
+  })
+}
+
+
+# Save Simulated SPI Values
+
+write_csv(simulated_spi, "DNN-Simulated.csv")
+
+
+# Done
+
+cat("All SPI models trained (or skipped) and saved to 'DNN-Simulated.csv'.\n")

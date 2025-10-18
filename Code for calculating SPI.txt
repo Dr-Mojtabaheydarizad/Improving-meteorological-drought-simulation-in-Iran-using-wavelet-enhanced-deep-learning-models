@@ -1,0 +1,36 @@
+# Install SPEI package (only needed once)
+install.packages("SPEI")
+install.packages("readr")
+install.packages("tidyverse")
+
+# Load required libraries
+library(SPEI)
+library(readr)
+library(tidyverse)
+
+# Set working directory and read data
+path <- "D:/Education/Iran-moisture-machine2/Theoritical and applied climatology/Data-old/archive(1)"
+setwd(path)
+my_data <- read_csv("IRANTOR.csv")
+
+# Extract precipitation column
+Precipitation <- my_data$Precipitation
+
+# Ensure no NA values (optional: handle them as needed)
+Precipitation <- ts(Precipitation)  # Convert to time series format
+
+# Calculate SPI at 1, 3, and 6-month scales
+spi_1 <- spi(Precipitation, scale = 1)$fitted
+spi_3 <- spi(Precipitation, scale = 3)$fitted
+spi_6 <- spi(Precipitation, scale = 6)$fitted
+
+# Add the SPI values to your original data
+my_data$SPI_1 <- as.numeric(spi_1)
+my_data$SPI_3 <- as.numeric(spi_3)
+my_data$SPI_6 <- as.numeric(spi_6)
+
+# Save the updated dataset to a new CSV file
+write_csv(my_data, "IRANTOR_with_SPI.csv")
+
+
+

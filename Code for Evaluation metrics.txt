@@ -1,0 +1,67 @@
+# Load Required Libraries
+install.packages("AICcmodavg")
+install.packages("flexmix")
+install.packages("readr")
+install.packages("caret")
+
+library(AICcmodavg)
+library(flexmix)
+library(readr)
+library(caret)
+
+# Load Data
+path <- "D:/Education/Iran-moisture-machine2/Theoritical and applied climatology/Data-old/archive(1)"
+setwd(path)
+data <- read_csv("Evaluation.csv")
+
+# Define Target and Models
+
+Measured <- data$SPI_1
+
+models <- list(
+  MA = data$DNNW_SPI_1,
+  MD = data$DNN_SPI_1
+)
+
+
+# Evaluate Models
+
+results <- lapply(names(models), function(model_name) {
+  # Remove rows with NA values
+  valid_data <- complete.cases(Measured, models[[model_name]])
+  y <- Measured[valid_data]
+  X <- models[[model_name]][valid_data]
+  
+  # Fit linear regression
+  lm_model <- lm(y ~ X)
+  yhat <- predict(lm_model)
+  
+  # Calculate metrics
+  mse <- mean((y - yhat)^2)
+  rmse <- sqrt(mse)
+  mae <- mean(abs(y - yhat))
+  r2 <- summary(lm_model)$r.squared
+  nse <- 1 - sum((y - yhat)^2) / sum((y - mean(y))^2)
+  aic <- AIC(lm_model)
+  bic <- BIC(lm_model)
+  
+  # Combined Accuracy (CA) without 1/3 scaling
+  ca <- rmse + mae + (1 - r2)
+  
+  # Return all metrics
+  data.frame(
+    Model = model_name,
+    AIC = aic,
+    BIC = bic,
+    R2 = r2,
+    RMSE = rmse,
+    MAE = mae,
+    NSE = nse,
+    CA = ca
+  )
+})
+
+# Combine Results and Export
+results_df <- do.call(rbind, results)
+write.csv(results_df, file = "Evaluationresult.csv", row.names = FALSE)
+print(results_df)

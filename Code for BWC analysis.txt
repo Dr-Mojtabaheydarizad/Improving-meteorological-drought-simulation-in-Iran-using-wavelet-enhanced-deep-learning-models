@@ -1,0 +1,93 @@
+# Load libraries
+library(readr)
+library(biwavelet)
+
+# Set path and read data
+path <- "D:/Education"
+setwd(path)
+z <- read_csv("SPIIIT.csv")
+
+# Parse date
+z$Date <- as.Date(paste0("01-", z$Year), format = "%d-%b-%y")
+
+# Filter complete cases for required columns
+z <- z[!is.na(z$Date) &
+         !is.na(z$`SPI-1`) & !is.na(z$`SPI-3`) & !is.na(z$SPI6) &
+         !is.na(z$Dewpoint) & !is.na(z$Evaporation) & !is.na(z$MeanSeaLevelPressure), ]
+
+# Sort by date
+z <- z[order(z$Date), ]
+
+# Time index
+t <- 1:nrow(z)
+
+# Prepare data pairs
+pair1 <- cbind(t, z$`SPI-1`)
+pair2 <- cbind(t, z$Dewpoint)
+
+pair3 <- cbind(t, z$`SPI-3`)
+pair4 <- cbind(t, z$Evaporation)
+
+pair5 <- cbind(t, z$SPI6)
+pair6 <- cbind(t, z$MeanSeaLevelPressure)
+
+# Compute BWC
+bwc1 <- wtc(pair1, pair2)
+bwc2 <- wtc(pair3, pair4)
+bwc3 <- wtc(pair5, pair6)
+
+# Calculate Average Wavelet Coherence (AWC)
+awc1 <- mean(bwc1$rsq, na.rm = TRUE)
+awc2 <- mean(bwc2$rsq, na.rm = TRUE)
+awc3 <- mean(bwc3$rsq, na.rm = TRUE)
+
+cat("\nAverage Wavelet Coherence:\n")
+cat("AWC (SPI-1 vs Dewpoint):", round(awc1, 3), "\n")
+cat("AWC (SPI-3 vs Evaporation):", round(awc2, 3), "\n")
+cat("AWC (SPI-6 vs MeanSeaLevelPressure):", round(awc3, 3), "\n")
+
+# X-axis label fix
+x_axis_years <- seq(1980, 2020, by = 5)
+x_axis_positions <- sapply(x_axis_years, function(y) {
+  which.min(abs(as.numeric(format(z$Date, "%Y")) - y))
+})
+
+y_axis_values <- c(4, 8, 16, 32, 64, 128)
+
+# Output setup
+output_file <- "BWC_SPI_Predictors.png"
+file_path <- file.path(path, output_file)
+if (file.exists(file_path)) file.remove(file_path)
+
+# Start PNG device
+png(file_path, width = 12 * 600, height = 12 * 600, res = 600)
+
+# Layout: 3 panels vertically
+layout(matrix(1:3, nrow = 3, byrow = TRUE))
+
+plot_bwc_custom <- function(wtc_result, title) {
+  par(mar = c(4, 5, 3, 2))
+  plot(wtc_result, 
+       plot.cb = FALSE, 
+       main = title, 
+       cex.main = 2,
+       xaxt = "n", 
+       yaxt = "n",
+       xlab = "", 
+       ylab = "")
+  axis(1, at = x_axis_positions, labels = x_axis_years, cex.axis = 1.2, font = 2)
+  mtext("Year", side = 1, line = 2.5, cex = 1.2, font = 2)
+  axis(2, at = log2(y_axis_values), labels = y_axis_values, las = 1,
+       cex.axis = 1.2, font = 2)
+  mtext("Period (Months)", side = 2, line = 3, cex = 1.2, font = 2)
+}
+
+# Plot each BWC result
+plot_bwc_custom(bwc1, paste0("BWC: SPI-1 vs Dewpoint (AWC = ", round(awc1, 3), ")"))
+plot_bwc_custom(bwc2, paste0("BWC: SPI-3 vs Evaporation (AWC = ", round(awc2, 3), ")"))
+plot_bwc_custom(bwc3, paste0("BWC: SPI-6 vs MeanSeaLevelPressure (AWC = ", round(awc3, 3), ")"))
+
+# Save file
+dev.off()
+
+cat("\u2705 BWC plots saved successfully to:", file_path, "\n")

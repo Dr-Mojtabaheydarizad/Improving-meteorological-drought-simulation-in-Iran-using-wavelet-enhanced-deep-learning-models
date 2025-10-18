@@ -1,0 +1,82 @@
+# Load necessary libraries
+library(readr)
+library(biwavelet)
+
+# Set working directory
+path <- "D:/Education"
+setwd(path)
+
+# Load data
+z <- read_csv("SPIIIT.csv")
+
+# Parse 'Year' column into Date
+z$Date <- as.Date(paste0("01-", z$Year), format = "%d-%b-%y")
+
+# Filter valid rows with complete SPI data
+z <- z[!is.na(z$Date) & !is.na(z$`SPI-1`) & !is.na(z$`SPI-3`) & !is.na(z$SPI6), ]
+
+# Sort by Date
+z <- z[order(z$Date), ]
+
+# Time index (for wavelet input)
+t <- 1:nrow(z)
+
+# Generate x-axis labels from actual year values
+x_axis_years <- seq(1980, 2020, by = 5)
+x_axis_positions <- sapply(x_axis_years, function(y) {
+  which.min(abs(as.numeric(format(z$Date, "%Y")) - y))
+})
+
+# Y-axis (log2 period)
+y_axis_values <- c(4, 8, 16, 32, 64, 128)
+
+# Function to format data for biwavelet
+get_wavelet_data <- function(col_name) {
+  dda <- z[[col_name]]
+  cbind(t, dda)
+}
+
+# Perform wavelet transforms
+wt_spi6 <- wt(get_wavelet_data("SPI6"))
+wt_spi3 <- wt(get_wavelet_data("SPI-3"))
+wt_spi1 <- wt(get_wavelet_data("SPI-1"))
+
+# Output file path
+output_file <- "CWT_SPI_all.png"
+file_path <- file.path(path, output_file)
+if (file.exists(file_path)) file.remove(file_path)
+
+# Start PNG device at 600 dpi
+png(file_path, width = 12 * 600, height = 12 * 600, res = 600)
+
+# Layout: 3 rows vertically
+layout(matrix(1:3, nrow = 3, byrow = TRUE))
+
+# Custom plotting function (no default axis titles)
+plot_wavelet_custom <- function(wt_result, title) {
+  par(mar = c(4, 5, 3, 2))
+  plot(wt_result, 
+       plot.cb = FALSE, 
+       main = title,
+       xaxt = "n", 
+       yaxt = "n",
+       xlab = "", 
+       ylab = "")
+
+  axis(1, at = x_axis_positions, labels = x_axis_years, cex.axis = 1.2, font = 2)
+  mtext("Year", side = 1, line = 2.5, cex = 1.2, font = 2)
+
+  axis(2, at = log2(y_axis_values), labels = y_axis_values, las = 1,
+       cex.axis = 1.2, font = 2)
+  mtext("Period (Months)", side = 2, line = 3, cex = 1.2, font = 2)
+}
+
+# Plot from top to bottom
+plot_wavelet_custom(wt_spi6, "Wavelet Power Spectrum - SPI-6")
+plot_wavelet_custom(wt_spi3, "Wavelet Power Spectrum - SPI-3")
+plot_wavelet_custom(wt_spi1, "Wavelet Power Spectrum - SPI-1")
+
+# Close device
+dev.off()
+
+cat(" Wavelet figure saved successfully at:", file_path, "\n")
